@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>图片智能转 3:4</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #fff;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { font-size: 1.5rem; margin: 0 0 8px; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 20px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.06);
+    }
+    .card h2 { font-size: 1rem; margin: 0 0 12px; }
+    .drop {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 36px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+    }
+    .drop.dragover { border-color: var(--primary); background: #eff6ff; }
+    .drop p { margin: 8px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .file-list {
+      margin-top: 12px;
+      max-height: 120px;
+      overflow-y: auto;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 14px;
+    }
+    label { display: block; font-size: 0.85rem; margin-bottom: 4px; color: var(--muted); }
+    select, input[type="number"] {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+    button {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+    .progress-wrap { margin-top: 12px; display: none; }
+    .progress-wrap.active { display: block; }
+    .bar {
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .bar-inner {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width .3s;
+    }
+    .log {
+      margin-top: 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      min-height: 1.2em;
+    }
+    .modes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .modes a {
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .modes a:hover { color: var(--primary); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>图片智能转 3:4</h1>
+    <p class="sub">上传图片后自动识别主体，智能裁剪或补边为 3:4 比例，打包下载 ZIP。</p>
+    <p class="modes">
+      其它模式：
+      <a href="#" title="请在本机运行 run_gui.bat">桌面 GUI</a> ·
+      <a href="#" title="请在本机运行 CLI">命令行 CLI</a>
+    </p>
+
+    <div class="card">
+      <h2>选择图片</h2>
+      <div class="drop" id="dropZone">
+        <strong>点击或拖拽图片到此处</strong>
+        <p>支持 JPG、PNG、WebP、BMP、TIFF，可多选或选择文件夹</p>
+      </div>
+      <input type="file" id="fileInput" multiple accept="image/*" hidden />
+      <input type="file" id="folderInput" webkitdirectory directory multiple hidden />
+      <div class="row">
+        <button type="button" class="btn-secondary" id="btnFiles">选择文件</button>
+        <button type="button" class="btn-secondary" id="btnFolder">选择文件夹</button>
+        <button type="button" class="btn-secondary" id="btnClear">清空列表</button>
+      </div>
+      <div class="file-list" id="fileList">未选择文件</div>
+    </div>
+
+    <div class="card">
+      <h2>处理参数</h2>
+      <div class="grid">
+        <div>
+          <label for="mode">处理模式</label>
+          <select id="mode"></select>
+        </div>
+        <div>
+          <label for="padStyle">补边样式</label>
+          <select id="padStyle"></select>
+        </div>
+        <div>
+          <label for="quality">JPEG 质量</label>
+          <input type="number" id="quality" min="1" max="100" value="92" />
+        </div>
+        <div>
+          <label for="shortSide">短边像素（可选）</label>
+          <input type="number" id="shortSide" min="1" placeholder="留空不统一" />
+        </div>
+        <div>
+          <label for="cropThreshold">裁剪阈值 (0.5–0.99)</label>
+          <input type="number" id="cropThreshold" min="0.5" max="0.99" step="0.01" value="0.88" />
+        </div>
+      </div>
+      <div class="row">
+        <button type="button" class="btn-primary" id="btnStart" disabled>开始处理并下载</button>
+      </div>
+      <div class="progress-wrap" id="progressWrap">
+        <div class="bar"><div class="bar-inner" id="barInner"></div></div>
+        <div class="log" id="log">处理中…</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const folderInput = document.getElementById("folderInput");
+    const fileList = document.getElementById("fileList");
+    const btnStart = document.getElementById("btnStart");
+    const modeSelect = document.getElementById("mode");
+    const padSelect = document.getElementById("padStyle");
+    let selectedFiles = [];
+
+    async function loadOptions() {
+      try {
+        const res = await fetch("/api/options");
+        const data = await res.json();
+        modeSelect.innerHTML = data.modes.map((m) => `<option>${m}</option>`).join("");
+        padSelect.innerHTML = data.padStyles.map((p) => `<option>${p}</option>`).join("");
+      } catch {
+        modeSelect.innerHTML = `
+          <option>智能（自动）</option>
+          <option>裁剪</option>
+          <option>补边</option>`;
+        padSelect.innerHTML = `
+          <option>自动</option>
+          <option>模糊背景</option>
+          <option>纯色填充</option>`;
+      }
+    }
+
+    function updateFileList() {
+      if (selectedFiles.length === 0) {
+        fileList.textContent = "未选择文件";
+        btnStart.disabled = true;
+        return;
+      }
+      btnStart.disabled = false;
+      const names = selectedFiles.slice(0, 8).map((f) => f.name);
+      const more = selectedFiles.length > 8 ? ` … 共 ${selectedFiles.length} 个文件` : "";
+      fileList.textContent = names.join("、") + more;
+    }
+
+    function addFiles(files) {
+      const allowed = /\.(jpe?g|png|webp|bmp|tiff?)$/i;
+      for (const f of files) {
+        if (allowed.test(f.name)) selectedFiles.push(f);
+      }
+      updateFileList();
+    }
+
+    dropZone.addEventListener("click", () => fileInput.click());
+    document.getElementById("btnFiles").addEventListener("click", () => fileInput.click());
+    document.getElementById("btnFolder").addEventListener("click", () => folderInput.click());
+    document.getElementById("btnClear").addEventListener("click", () => {
+      selectedFiles = [];
+      updateFileList();
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      addFiles(e.target.files);
+      fileInput.value = "";
+    });
+    folderInput.addEventListener("change", (e) => {
+      addFiles(e.target.files);
+      folderInput.value = "";
+    });
+
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      addFiles(e.dataTransfer.files);
+    });
+
+    document.getElementById("btnStart").addEventListener("click", async () => {
+      if (!selectedFiles.length) return;
+      const wrap = document.getElementById("progressWrap");
+      const bar = document.getElementById("barInner");
+      const log = document.getElementById("log");
+      wrap.classList.add("active");
+      bar.style.width = "30%";
+      log.textContent = "正在上传并处理，请稍候…";
+      btnStart.disabled = true;
+
+      const form = new FormData();
+      selectedFiles.forEach((f) => form.append("files", f, f.webkitRelativePath || f.name));
+      form.append("mode", modeSelect.value);
+      form.append("padStyle", padSelect.value);
+      form.append("quality", document.getElementById("quality").value);
+      form.append("cropThreshold", document.getElementById("cropThreshold").value);
+      const ss = document.getElementById("shortSide").value;
+      if (ss) form.append("shortSide", ss);
+
+      try {
+        const res = await fetch("/api/convert", { method: "POST", body: form });
+        bar.style.width = "90%";
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `请求失败 (${res.status})`);
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "images_34.zip";
+        a.click();
+        URL.revokeObjectURL(url);
+        bar.style.width = "100%";
+        const ok = res.headers.get("X-Success-Count") || "?";
+        const skip = res.headers.get("X-Skipped-Count") || "0";
+        const fail = res.headers.get("X-Failed-Count") || "0";
+        log.textContent = `完成 — 成功: ${ok}，已是 3:4: ${skip}，失败: ${fail}`;
+      } catch (e) {
+        log.textContent = "错误: " + e.message;
+        bar.style.width = "0%";
+      } finally {
+        btnStart.disabled = selectedFiles.length === 0;
+      }
+    });
+
+    loadOptions();
+    updateFileList();
+  </script>
+</body>
+</html>
